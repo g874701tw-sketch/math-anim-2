@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>長方體最短路徑</title>
+<style>
+  body{margin:0;font-family:sans-serif;background:#f4f7fb;text-align:center;color:#222}
+  #wrap{max-width:640px;margin:auto;padding:10px}
+  canvas{width:100%;background:#fff;border-radius:12px}
+  button{padding:8px 12px;margin:3px;border:0;border-radius:8px;background:#cfd9ee;font-size:15px}
+  button.on{background:#b8235a;color:#fff}
+  #text{background:#fff;border-radius:12px;padding:12px;margin:8px 0;line-height:1.8;font-size:17px;min-height:95px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h3>長 4、寬 5、高 8：A 到 B 的最短路徑</h3>
+  <div id="tabs"></div>
+  <canvas id="c" width="640" height="500"></canvas>
+  <div id="text"></div>
+  <button id="replay">↻ 重播這一步</button>
+  <button id="auto">▶ 自動播放全部</button>
+</div>
+<script>
+const $=id=>document.getElementById(id), g=$('c').getContext('2d');
+const names=['🐝 蜜蜂','🐜 攤法①','🐜 攤法②','🐜 攤法③','🏆 比較'];
+const info=[
+  '<b>蜜蜂直接飛過內部</b><br>最短路徑就是空間對角線：<br>AB = √(4² + 5² + 8²) = <b>√105</b>',
+  '<b>① 沿 PQ 攤開（上面翻到前面）</b><br>直角三角形兩股：4 和 8 + 5 = 13<br>AB = √(4² + 13²) = <b>√185</b>',
+  '<b>② 沿 QR 攤開（右面翻到前面）</b><br>直角三角形兩股：4 + 5 = 9 和 8<br>AB = √(9² + 8²) = <b>√145</b>',
+  '<b>③ 沿 RS 攤開（右面翻到底面）</b><br>直角三角形兩股：4 + 8 = 12 和 5<br>AB = √(12² + 5²) = <b>√169</b>',
+  '√185 ＞ √169 ＞ <b style="color:#d62828">√145</b><br>螞蟻最短路徑是 <b style="color:#d62828">√145</b>（攤法②）<br>蜜蜂是 √105，比螞蟻更短。'
+];
+let mode=0, t=0, auto=true, last=performance.now();
+
+const pr=([x,y,z])=>[90+32*(x+0.5*y), 455-31*(z+0.45*y)];
+function line(a,b,color='#555',w=2,dash=[]){
+  g.beginPath();g.setLineDash(dash);g.strokeStyle=color;g.lineWidth=w;
+  g.moveTo(...pr(a));g.lineTo(...pr(b));g.stroke();g.setLineDash([]);
+}
+function face(pts,color){
+  g.beginPath();pts.forEach((p,i)=>i?g.lineTo(...pr(p)):g.moveTo(...pr(p)));
+  g.closePath();g.fillStyle=color;g.fill();g.strokeStyle='#335';g.lineWidth=1.5;g.stroke();
+}
+function label(s,p,dx=8,dy=0,color='#222'){
+  const q=pr(p);g.fillStyle=color;g.font='bold 18px sans-serif';g.fillText(s,q[0]+dx,q[1]+dy);
+}
+function dot(p,color,r=6){g.beginPath();g.fillStyle=color;g.arc(...pr(p),r,0,7);g.fill();}
+const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+
+function box(){
+  const v=[[0,0,0],[4,0,0],[4,5,0],[0,5,0],[0,0,8],[4,0,8],[4,5,8],[0,5,8]];
+  [[0,1],[1,2],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6]].forEach(([i,j])=>line(v[i],v[j]));
+  [[2,3],[3,0],[3,7]].forEach(([i,j])=>line(v[i],v[j],'#999',1.5,[6,5]));
+  label('B',v[0],-24,8);label('R',v[1],2,20);label('S',v[2]);
+  label('P',v[4],-22,4);label('Q',v[5],-20,22);
+  label('4',[2,0,0],-4,22);label('5',[4,2.5,0],10,12);label('8',[0,0,4],-20,0);
+}
+
+function draw(){
+  g.clearRect(0,0,640,500);
+  const k=Math.min(t/2.2,1), walk=Math.max(0,Math.min((t-2.6)/2,1));
+  box();
+  const A=[4,5,8], B=[0,0,0];
+  if(mode===0){
+    line(B,mix(B,A,k),'#e6a100',5);
+    dot(A,'#d62828');label('A',A,8,-6);
+    dot(mix(B,A,walk),'#e6a100',9);label('🐝',mix(B,A,walk),-10,-10);
+  }else if(mode<4){
+    const a=k*Math.PI/2, c=Math.cos(a), s=Math.sin(a);
+    let turn,corners,cross,end;
+    if(mode===1){
+      turn=([x,y])=>[x,y*c,8+y*s];
+      corners=[[0,0],[4,0],[4,5],[0,5]];end=[4,5];cross=[32/13,0,8];
+    }else if(mode===2){
+      turn=([y,z])=>[4+y*s,y*c,z];
+      corners=[[0,0],[5,0],[5,8],[0,8]];end=[5,8];cross=[4,0,32/9];
+    }else{
+      turn=([y,z])=>[4+z*s,y,z*c];
+      corners=[[0,0],[5,0],[5,8],[0,8]];end=[5,8];cross=[4,5/3,0];
+    }
+    face(corners.map(turn),'rgba(70,130,200,0.3)');
+    const E=turn(end);
+    // 折線在另一面上的部分
+    const hinge=mode===1?[cross[0],0]:mode===2?[0,cross[2]]:[cross[1],0];
+    line(B,cross,'#1d5fd1',4);line(turn(hinge),E,'#1d5fd1',4);
+    dot(E,'#d62828');label('A',E,8,-6);
+    const L1=Math.hypot(...cross), L2=Math.hypot(...turn(hinge).map((v,i)=>E[i]-v));
+    const d=walk*(L1+L2);
+    const ant=d<L1?mix(B,cross,d/L1):mix(turn(hinge),E,(d-L1)/L2);
+    dot(ant,'#111',5);label('🐜',ant,-10,-8);
+    if(k===1){
+      const corner=mode===1?[4,0,0]:mode===2?[9,0,0]:[12,0,0];
+      line(B,corner,'#d62828',3,[8,4]);line(corner,E,'#d62828',3,[8,4]);
+      const t1=['4','9','12'][mode-1], t2=['13','8','5'][mode-1];
+      label(t1,mix(B,corner,0.7),-6,40,'#d62828');
+      label(t2,mix(corner,E,0.5),14,0,'#d62828');
+    }
+  }else{
+    line(B,A,'#e6a100',4,[8,4]);
+    line(B,[4,0,32/9],'#d62828',5);line([4,0,32/9],A,'#d62828',5);
+    dot(A,'#d62828');label('A',A,8,-6);
+    label('螞蟻 √145',[5.5,3,4],10,0,'#d62828');
+    label('蜜蜂 √105（虛線）',[5.5,3,5.5],10,0,'#b37d00');
+  }
+}
+
+function go(m){
+  mode=m;t=0;$('text').innerHTML=info[m];
+  [...$('tabs').children].forEach((b,i)=>b.className=i===m?'on':'');
+}
+names.forEach((n,i)=>{
+  const b=document.createElement('button');b.textContent=n;
+  b.onclick=()=>{auto=false;go(i)};$('tabs').appendChild(b);
+});
+$('replay').onclick=()=>{auto=false;go(mode)};
+$('auto').onclick=()=>{auto=true;go(0)};
+function loop(now){
+  t+=Math.min((now-last)/1000,0.1);last=now;
+  if(auto&&t>6.5&&mode<4)go(mode+1);
+  draw();requestAnimationFrame(loop);
+}
+go(0);requestAnimationFrame(loop);
+</script>
+</body>
+</html>
